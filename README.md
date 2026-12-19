@@ -278,6 +278,7 @@ Unofficial BepInEx plugin for the single-player Steam game with app ID 3942480. 
 - [nonand2-trainer](https://github.com/ymd3bro/nonand2-trainer) … シングルプレイ用のトレーナー
 - [nonand2-jp-patch](https://github.com/ymd3bro/nonand2-jp-patch) … 非公式の日本語化パッチ
 - [nonand2-inflation](https://github.com/ymd3bro/nonand2-inflation) … HP やダメージをレベルに応じてインフレさせる MOD（試作版）
+- [nonand2-portraits](https://github.com/ymd3bro/nonand2-portraits) … 会話の立ち絵を自分で用意した画像に差し替える MOD（試作版）
 
 ## ライセンス
 
