@@ -68,7 +68,7 @@ namespace Nonand2DialogKeys
             _cfgFormation = cfg.Bind("Level", "EnemyInfoBeforeBattle", true,
                 "Shows the enemy levels and a guide level on the battle preparation screen.");
             _cfgEvent = cfg.Bind("Level", "InfoInRequestWindow", true,
-                "Shows enemy levels, a guide level or the recommended attribute values in the window of a map event.");
+                "Shows a recommended level (or 'no battle') next to the difficulty in the window of a map request.");
             _cfgExplore = cfg.Bind("Level", "InfoInExploration", true,
                 "Shows the enemy levels and a guide level on the exploration screen.");
             _cfgDispatch = cfg.Bind("Level", "DispatchNumbers", true,
@@ -121,7 +121,7 @@ namespace Nonand2DialogKeys
                 new Hook { Feature = "KeyTab", Type = typeof(SettingView), Method = "DefaultButtonOnClick", Prefix = "SettingDefaultClicked" },
                 new Hook { Feature = "Hud", Type = typeof(CharacterHUDItem), Method = "Init", Args = new Type[] { typeof(ActorInfo) }, Postfix = "HudReady" },
                 new Hook { Feature = "Formation", Type = typeof(CombatFormationView), Method = "Init", Postfix = "FormationReady" },
-                new Hook { Feature = "Event", Type = typeof(EventDetailPanel), Method = "UpdateView", Postfix = "EventWindowReady" },
+                new Hook { Feature = "Event", Type = typeof(DispatchEventDetailPanel), Method = "Init", Args = new Type[] { typeof(int) }, Postfix = "RequestReady" },
                 new Hook { Feature = "Explore", Type = typeof(LevelView), Method = "UpdateLvInfo", Postfix = "ExplorationReady" },
                 new Hook { Feature = "Dispatch", Type = typeof(RecommendAttributeItem), Method = "Init", Args = new Type[] { typeof(string), typeof(float) }, Postfix = "RecommendInit" },
                 new Hook { Feature = "Dispatch", Type = typeof(RecommendAttributeItem), Method = "UpdateView", Args = new Type[] { typeof(float), typeof(float), typeof(bool) }, Postfix = "RecommendUpdated" },
@@ -363,98 +363,226 @@ namespace Nonand2DialogKeys
             return true;
         }
 
-        // ---- map: the window of one event
-        public static void EventWindowReady(EventDetailPanel __instance)
+        // ---- map: the window of one request.
+        //      The game shows every kind of map event in DispatchEventDetailPanel (the class named
+        //      EventDetailPanel is a leftover that nothing opens). A tag of our own goes to the
+        //      right of the difficulty tag: a copy of the game's tag, so it looks the same.
+        static GameObject _tagOwn;
+        static RectTransform _tagSrc;
+        static Text _tagLabel;
+        static float _tagPad = 24f;
+        static int _tagFrame = -1;
+        const float TagGap = 8f;
+
+        static Color Short { get { return new Color(1f, 0.62f, 0.5f, 1f); } }
+        static Color Dim { get { return new Color(0.74f, 0.8f, 0.86f, 1f); } }
+
+        public static void RequestReady(DispatchEventDetailPanel __instance)
         {
-            const string feature = "Request window info";
+            const string feature = "Request window level";
             if (Off(feature)) return;
             try
             {
                 if (__instance == null) return;
-                Text desc = __instance.descText;
-                if (desc == null) return;
-                Remember(desc);
-                Transform panel = desc.transform.parent;
-                if (panel == null) return;
-                Text label = OwnText(panel, "N2_Guide");
+                Text diff = __instance.difficultyText;
+                if (diff == null) return;
+                Remember(diff);
+                Image box = __instance.imgDifficulty;
+                RectTransform src = box != null ? box.rectTransform : diff.rectTransform;
+                Transform parent = src.parent;
+                if (parent == null) return;
 
-                string text = EventText(__instance.eventID);
-                if (text == null)
+                Transform own = parent.Find("N2_Level");
+                string text;
+                Color color;
+                if (!RequestTag(__instance.eventID, out text, out color))
                 {
-                    if (label != null) label.gameObject.SetActive(false);
+                    if (own != null) own.gameObject.SetActive(false);
+                    _tagFrame = -1;
                     return;
                 }
-                if (label == null)
+                Text label = own == null ? null : own.GetComponentInChildren<Text>(true);
+                if (own == null || label == null)
                 {
-                    // one line in the gap between the description and the row below it
-                    RectTransform d = desc.rectTransform;
-                    float y = d.anchoredPosition.y - d.sizeDelta.y * d.pivot.y - 11f;
-                    float w = d.sizeDelta.x > 100f ? d.sizeDelta.x + 20f : 520f;
-                    label = MakeText(panel, "N2_Guide", desc.font, new Vector2(d.anchoredPosition.x, y), new Vector2(w, 24f), 19, TextAnchor.MiddleCenter, Color.white, true);
-                    RectTransform rt = label.rectTransform;
-                    rt.anchorMin = d.anchorMin;
-                    rt.anchorMax = d.anchorMin;
+                    if (own != null) UObject.Destroy(own.gameObject);
+                    own = NewTag(src, box != null, diff, out label);
+                    if (own == null || label == null) return;
                 }
-                label.gameObject.SetActive(true);
+                // the room around the text, measured on the game's own tag while it shows one
+                if (box != null && src.gameObject.activeSelf && !string.IsNullOrEmpty(diff.text))
+                {
+                    float pad = src.rect.width - diff.preferredWidth;
+                    if (pad >= 8f && pad <= 60f) _tagPad = pad;
+                }
+                own.gameObject.SetActive(true);
                 label.text = text;
+                label.color = color;
+                _tagOwn = own.gameObject;
+                _tagSrc = src;
+                _tagLabel = label;
+                _tagFrame = Time.frameCount;
+                PlaceTag();
+                if (!_tagLogged)
+                {
+                    _tagLogged = true;
+                    _tagSettle = Time.frameCount + 20;
+                    RectTransform o = own.GetComponent<RectTransform>();
+                    _log.LogInfo("Request window tag: '" + text + "' beside " + parent.name + "/" + src.name
+                        + " (" + (box != null ? "copy of the game's tag" : "plain text")
+                        + (parent.GetComponent<LayoutGroup>() != null ? ", placed by the game's layout" : "")
+                        + "), game tag " + src.rect.width.ToString("0") + "x" + src.rect.height.ToString("0")
+                        + " at " + src.anchoredPosition.x.ToString("0") + "," + src.anchoredPosition.y.ToString("0")
+                        + ", ours " + o.rect.width.ToString("0") + "x" + o.rect.height.ToString("0")
+                        + " at " + o.anchoredPosition.x.ToString("0") + "," + o.anchoredPosition.y.ToString("0")
+                        + ", text child of the tag: " + (diff.transform.parent == src.transform ? "yes" : "no") + ", sizes itself: " + (_tagFits ? "yes" : "no")
+                        + ", font size " + label.fontSize + ".");
+                }
             }
             catch (Exception e) { Failed(feature, e); }
         }
 
-        internal static string EventText(int eventId)
+        static bool _tagLogged;
+
+        static Transform NewTag(RectTransform src, bool isBox, Text diff, out Text label)
         {
+            Transform parent = src.parent;
+            GameObject go;
+            if (isBox)
+            {
+                go = UObject.Instantiate(src.gameObject, parent, false);
+                go.name = "N2_Level";
+                try
+                {
+                    // a text that translates itself would write the difficulty back
+                    var own = go.GetComponentsInChildren<L10nText>(true);
+                    if (own != null) for (int i = 0; i < own.Length; i++) UObject.Destroy(own[i]);
+                }
+                catch (Exception) { }
+                label = go.GetComponentInChildren<Text>(true);
+                _tagFits = go.GetComponent<ContentSizeFitter>() != null;
+                if (label == null)
+                {
+                    _tagFits = false;
+                    Vector2 size = go.GetComponent<RectTransform>().rect.size;
+                    label = MakeText(go.transform, "Text", diff.font, Vector2.zero, size, diff.fontSize, TextAnchor.MiddleCenter, Color.white, false);
+                }
+                else label.gameObject.SetActive(true);
+            }
+            else
+            {
+                label = MakeText(parent, "N2_Level", diff.font, Vector2.zero, new Vector2(120f, Math.Max(20f, src.rect.height)), diff.fontSize, TextAnchor.MiddleCenter, Color.white, false);
+                go = label.gameObject;
+                _tagFits = false;
+            }
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.resizeTextForBestFit = false;
+            label.raycastTarget = false;
+            return go.transform;
+        }
+
+        // Puts our tag where the difficulty tag ends (or in its place when the request has none).
+        // The game's tag only gets its width from its layout after the window was filled in (it
+        // is still 0 wide at that moment), so this runs every frame while our tag is on screen
+        // and only writes when something moved.
+        static void PlaceTag()
+        {
+            if (_tagOwn == null || _tagSrc == null || _tagLabel == null) { _tagFrame = -1; return; }
+            if (!_tagOwn.activeInHierarchy) return;
+            RectTransform own = _tagOwn.GetComponent<RectTransform>();
+            Transform parent = _tagSrc.parent;
+            if (own == null || parent == null) { _tagFrame = -1; return; }
+
+            if (!_tagFits)
+            {
+                // a copy that sizes itself like the game's tag needs no width from us
+                float want = _tagLabel.preferredWidth + _tagPad;
+                if (Math.Abs(own.rect.width - want) > 0.5f) own.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, want);
+            }
+            if (parent.GetComponent<LayoutGroup>() != null)
+            {
+                int index = _tagSrc.GetSiblingIndex() + 1;               // the layout does the rest
+                if (own.GetSiblingIndex() != index) own.SetSiblingIndex(index);
+                return;
+            }
+            bool shown = _tagSrc.gameObject.activeSelf;
+            Rect r = _tagSrc.rect;
+            Vector3 edge = parent.InverseTransformPoint(_tagSrc.TransformPoint(new Vector3(shown ? r.xMax : r.xMin, r.center.y, 0f)));
+            float left = edge.x + (shown ? TagGap : 0f);
+            Rect o = own.rect;
+            Vector3 scale = own.localScale;
+            Vector3 now = own.localPosition;
+            float x = left + own.pivot.x * o.width * scale.x;
+            float y = edge.y + (own.pivot.y - 0.5f) * o.height * scale.y;
+            if (Math.Abs(now.x - x) > 0.25f || Math.Abs(now.y - y) > 0.25f) own.localPosition = new Vector3(x, y, now.z);
+        }
+
+        static bool _tagFits;
+
+        static void TagTick()
+        {
+            if (Time.frameCount <= _tagFrame) return;
+            try
+            {
+                PlaceTag();
+                if (_tagSettle > 0 && Time.frameCount >= _tagSettle && _tagOwn != null && _tagSrc != null)
+                {
+                    // once per session: where things ended up after the game's layout ran
+                    _tagSettle = 0;
+                    RectTransform o = _tagOwn.GetComponent<RectTransform>();
+                    Transform p = _tagSrc.parent;
+                    Rect a = _tagSrc.rect, b = o.rect;
+                    Vector3 a0 = p.InverseTransformPoint(_tagSrc.TransformPoint(new Vector3(a.xMin, a.center.y, 0f)));
+                    Vector3 a1 = p.InverseTransformPoint(_tagSrc.TransformPoint(new Vector3(a.xMax, a.center.y, 0f)));
+                    Vector3 b0 = p.InverseTransformPoint(o.TransformPoint(new Vector3(b.xMin, b.center.y, 0f)));
+                    Vector3 b1 = p.InverseTransformPoint(o.TransformPoint(new Vector3(b.xMax, b.center.y, 0f)));
+                    RectTransform pr = p.GetComponent<RectTransform>();
+                    _log.LogInfo("Request window tag after layout: game tag x " + a0.x.ToString("0") + ".." + a1.x.ToString("0") + " y " + a0.y.ToString("0")
+                        + " (shown: " + (_tagSrc.gameObject.activeInHierarchy ? "yes" : "no") + "), ours x " + b0.x.ToString("0") + ".." + b1.x.ToString("0") + " y " + b0.y.ToString("0")
+                        + " (shown: " + (_tagOwn.activeInHierarchy ? "yes" : "no") + "), text '" + (_tagLabel != null ? _tagLabel.text : "") + "' needs " + (_tagLabel != null ? _tagLabel.preferredWidth.ToString("0") : "?")
+                        + ", parent x " + (pr != null ? pr.rect.xMin.ToString("0") + ".." + pr.rect.xMax.ToString("0") : "?") + ".");
+                }
+            }
+            catch (Exception e) { _tagFrame = -1; _tagSettle = 0; Failed("Request window level", e); }
+        }
+
+        static int _tagSettle;
+
+        // What the tag says: a recommended level for requests with battles, a note for the others.
+        internal static bool RequestTag(int eventId, out string text, out Color color)
+        {
+            text = null;
+            color = Color.white;
             LevelData.Info info = LevelData.Event(eventId);
             if (info.Any)
-                return (info.Explore ? "\u63A2\u7D22\u306E\u6575 " : "\u6575 ") + LevelRange(info.Min, info.Max) + "\u3000" + GuideText(info);
-
-            // a dispatch request: the attribute values the game recommends
-            string recommend = null;
-            try
             {
-                cfg.Tables tables = Table.tables;
-                cfg.MapEvent ev = tables == null ? null : tables.TbMapEvent.GetOrDefault(eventId);
-                if (ev != null) recommend = ev.Recommend;
+                text = "\u63A8\u5968Lv " + (info.Guide >= 99 ? "99+" : info.Guide.ToString());
+                int mine = PlayerLevel();
+                if (mine > 0) color = mine >= info.Guide ? Good : Short;
+                return true;
             }
-            catch (Exception) { }
-            string values = RecommendText(recommend);
-            return values == null ? null : "\u63A8\u5968 " + values;
+            if (LevelData.Tower(eventId))
+            {
+                text = "\u63A8\u5968Lv\uFF1D\u968E\u6570";       // enemy level = floor number
+                return true;
+            }
+            if (LevelData.NoBattle(eventId))
+            {
+                text = "\u6226\u95D8\u306A\u3057";
+                color = Dim;
+                return true;
+            }
+            return false;                                           // dispatch: the game lists attributes instead
         }
 
-        // "Agility-25,Willpower-25" -> "敏捷 25・意志 25" in the game's own words
-        static string RecommendText(string recommend)
-        {
-            if (string.IsNullOrEmpty(recommend)) return null;
-            List<string> parts = new List<string>();
-            foreach (string item in recommend.Split(','))
-            {
-                int dash = item.LastIndexOf('-');
-                if (dash <= 0) continue;
-                string key = item.Substring(0, dash).Trim();
-                string value = item.Substring(dash + 1).Trim();
-                if (key.Length == 0 || value.Length == 0) continue;
-                parts.Add(AttributeName(key) + " " + value);
-            }
-            return parts.Count == 0 ? null : string.Join("\u30FB", parts.ToArray());
-        }
-
-        static string AttributeName(string key)
+        static int PlayerLevel()
         {
             try
             {
-                string s = L10nUtils.Text(key);
-                if (!string.IsNullOrEmpty(s) && s != key) return s;
+                CharacterModel model = CharacterModel.Instance;
+                CharacterInfo player = model == null ? null : model.Player;
+                return player == null ? 0 : player.lv;
             }
-            catch (Exception) { }
-            switch (key)
-            {
-                case "Strength": return "\u7B4B\u529B";
-                case "Intelligence": return "\u77E5\u529B";
-                case "Agility": return "\u654F\u6377";
-                case "Constitution": return "\u4F53\u8CEA";
-                case "Willpower": return "\u610F\u5FD7";
-                case "Charisma": return "\u9B45\u529B";
-                default: return key;
-            }
+            catch (Exception) { return 0; }
         }
 
         // ---- exploration: the top bar of the exploration screen
@@ -889,6 +1017,7 @@ namespace Nonand2DialogKeys
         // Once per frame (from the helper component and from the game's own key method).
         internal static void Poll()
         {
+            if (_tagFrame >= 0) TagTick();
             if (_capture == null) return;
             try
             {
@@ -1115,6 +1244,10 @@ namespace Nonand2DialogKeys
             info.Explore = info.Any;
             return info;
         }
+
+        public static bool NoBattle(int eventId) { return Array.IndexOf(EventNoBattleIds, eventId) >= 0; }
+
+        public static bool Tower(int eventId) { return Array.IndexOf(EventTowerIds, eventId) >= 0; }
 
         public static Info Event(int eventId)
         {

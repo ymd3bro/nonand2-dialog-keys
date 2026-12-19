@@ -205,16 +205,20 @@ Add-Text $g '目安 Lv ＝ 敵のレベルと、敵の能力値に並ぶ主人�
 # C: request window
 Add-Frame $g '③ マップの依頼ウィンドウ' 30 460 755 400
 Add-Box $g 60 520 420 316 $Panel2 12 $Line 2
-Add-Text $g '暗中交易' 60 528 420 40 24 $Ink 'Center' -Bold
-Add-Text $g '普通' 76 530 80 36 18 $Dim
-Add-Box $g 84 574 372 90 $Dark 6; Add-Text $g '（イラスト）' 84 574 372 90 18 $Dim 'Center'
-Add-Text $g '依頼の説明文がここに入ります。依頼の説明文がここに入ります。' 84 668 372 64 16 $Dim 'Near' -valign 'Near'
-Add-Text $g '敵 Lv 30〜35' 84 736 190 30 19 $Ink 'Far' -Bold
-Add-Text $g '目安 Lv 51' 284 736 170 30 19 $Gold 'Near' -Bold
-Add-Box $g 150 780 240 40 (New-Color '#5A4A2A') 8 $Gold 2; Add-Text $g '戦闘へ向かう' 150 780 240 40 19 $Ink 'Center'
-Add-Text $g "戦闘がある依頼：`n　敵 Lv と 目安 Lv" 506 560 270 60 19 $Ink 'Near' -valign 'Near'
-Add-Text $g "探索に出る依頼：`n　探索の敵 Lv と 目安 Lv" 506 640 270 60 19 $Ink 'Near' -valign 'Near'
-Add-Text $g "派遣の依頼：`n　推奨 敏捷 25・意志 25 …" 506 720 270 60 19 $Ink 'Near' -valign 'Near'
+Add-Box $g 78 532 46 46 $Dark 6
+Add-Text $g '通天塔・ゴブリン掃討' 136 526 336 32 22 $Ink 'Near' -Bold
+Add-Box $g 138 560 56 24 $Dark 5; Add-Text $g '普通' 138 560 56 24 15 $Gold 'Center' -Bold
+Add-Box $g 202 560 92 24 $Dark 5; Add-Text $g '推奨Lv 8' 202 560 92 24 15 $Red 'Center' -Bold
+Add-Box $g 84 598 372 86 $Dark 6; Add-Text $g '（イラスト）' 84 598 372 86 18 $Dim 'Center'
+Add-Text $g '依頼の説明文がここに入ります。依頼の説明文がここに入ります。' 84 692 372 64 16 $Dim 'Near' -valign 'Near'
+Add-Box $g 150 780 240 40 (New-Color '#5A4A2A') 8 $Gold 2; Add-Text $g 'イベント開始' 150 780 240 40 19 $Ink 'Center'
+Add-Text $g "難易度（普通など）の右に出ます。" 500 520 280 28 17 $Dim 'Near'
+Add-Text $g "戦闘がある依頼：`n　推奨Lv ◯" 506 556 270 54 19 $Ink 'Near' -valign 'Near'
+Add-Text $g "届いていれば" 524 608 110 24 16 $Green 'Near'
+Add-Text $g "足りなければ" 634 608 120 24 16 $Red 'Near'
+Add-Text $g "通天塔・試練：`n　推奨Lv＝階数" 506 644 270 54 19 $Ink 'Near' -valign 'Near'
+Add-Text $g "戦闘のない依頼：`n　戦闘なし" 506 708 270 54 19 $Ink 'Near' -valign 'Near'
+Add-Text $g "派遣の依頼：何も足しません" 506 776 270 28 17 $Dim 'Near'
 # D: dispatch + exploration
 Add-Frame $g '④ 派遣の推奨能力値 ／ ⑤ 探索画面' 815 460 755 400
 $attrs = @(@('敏捷', '40 / 25', 0.8, $true), @('意志', '18 / 25', 0.36, $false), @('筋力', '15 / 15', 0.3, $true))

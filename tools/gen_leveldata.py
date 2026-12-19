@@ -114,14 +114,28 @@ def main():
     def with_captains(name):
         return [name] + [name + '_' + c for c in CAPTAINS]
 
-    def reach(starts):
+    # 'plain' is filled for a story that was followed to its end without meeting anything that
+    # starts a fight: 'tower' for the endless tower, 'none' for a story with no battle at all.
+    # A story with a jump to a node that does not exist, or with a battle command that could
+    # not be read, stays unknown.
+    def reach(starts, plain=None):
         seen, queue, found_battles, found_levels = set(), list(starts), set(), set()
+        first, unknown, tower, fights, real = set(starts), False, False, False, 0
         while queue:
             n = queue.pop(0)
-            if n in seen or n not in nodes:
+            if n in seen:
                 continue
             seen.add(n)
+            if n not in nodes:
+                if n not in first:
+                    unknown = True
+                continue
+            real += 1
             for cmd, a in commands(nodes[n]):
+                if cmd.startswith('tower_'):
+                    tower = True
+                if cmd in ('start_battle', 'start_predefined_battle', 'start_level'):
+                    fights = True
                 if not a:
                     continue
                 if cmd in ('jump', 'detour', 'add_event_trigger'):
@@ -134,6 +148,8 @@ def main():
                         found_battles.add(b)
                 elif cmd == 'start_level' and a[0].isdigit():
                     found_levels.add(int(a[0]))
+        if plain is not None and real and not unknown and not fights:
+            plain.append('tower' if tower else 'none')
         return found_battles, found_levels
 
     # ---- exploration levels
@@ -162,11 +178,13 @@ def main():
 
     # ---- map events
     events, event_levels, event_rows = {}, {}, {}
+    no_battle, towers = [], []
     for e in table('tbmapevent'):
         event_rows[e['ID']] = e
         if not e['DialogID']:
             continue
-        found, lv = reach(with_captains(e['DialogID']))
+        plain = []
+        found, lv = reach(with_captains(e['DialogID']), plain)
         if (e.get('OtherInfo') or '').strip().isdigit() and e['MapEventType'] == 'Discovery':
             lv.add(int(e['OtherInfo']))
         found = sorted(b for b in found if b in battles)
@@ -175,6 +193,8 @@ def main():
             events[e['ID']] = found
         if lv:
             event_levels[e['ID']] = lv
+        if not found and not lv and plain and e['MapEventType'] != 'Dispatch':
+            (towers if plain[0] == 'tower' else no_battle).append(e['ID'])
 
     # ---- report
     def summary(ids):
@@ -194,6 +214,12 @@ def main():
         for l in event_levels.get(eid, []):
             parts.append('exploration %d %s' % (l, summary(levels[l])))
         print('  event %d %-9s %-9s %s: %s' % (eid, e['MapEventType'], e['Difficulty'], e['Title'], '; '.join(parts)))
+    for eid in sorted(event_rows):
+        if eid in events or eid in event_levels:
+            continue
+        e = event_rows[eid]
+        kind = 'tower' if eid in towers else 'no battle' if eid in no_battle else 'nothing shown'
+        print('  event %d %-9s %-9s %s: %s' % (eid, e['MapEventType'], e['Difficulty'], e['Title'], kind))
 
     # ---- C#
     def rows(d, flat):
@@ -232,11 +258,18 @@ namespace Nonand2DialogKeys
         {
 %s
         };
+
+        // map events whose whole story was followed and has no battle
+        static readonly int[] EventNoBattleIds = { %s };
+
+        // map events that lead into the tower (enemy level = floor number)
+        static readonly int[] EventTowerIds = { %s };
     }
 }
 ''' % (' (Steam build ' + build + ')' if build else '', build,
        rows(battles, lambda v: [x for pair in v for x in pair]),
-       rows(events, list), rows(event_levels, list), rows(levels, list))
+       rows(events, list), rows(event_levels, list), rows(levels, list),
+       ', '.join(str(x) for x in sorted(no_battle)), ', '.join(str(x) for x in sorted(towers)))
     with open(out, 'w', encoding='utf-8', newline='\r\n') as f:
         f.write(src)
     print('wrote', out)

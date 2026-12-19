@@ -186,5 +186,11 @@ namespace Nonand2DialogKeys
             new int[] { 1001, 13001, 13002, 13003, 24001, 24002, 24003, 24004, 25001, 25002, 25003 },
             new int[] { 1002, 24001, 24002, 24003, 24004, 25001, 25002, 25003 },
         };
+
+        // map events whose whole story was followed and has no battle
+        static readonly int[] EventNoBattleIds = { 10081, 10084, 12001, 12002, 12003, 13002, 13003, 14000, 14002, 14004, 14005, 16001, 20001, 29001 };
+
+        // map events that lead into the tower (enemy level = floor number)
+        static readonly int[] EventTowerIds = { 13006 };
     }
 }
