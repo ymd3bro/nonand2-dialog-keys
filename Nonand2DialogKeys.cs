@@ -9,15 +9,17 @@
 //   * N changes the battle speed (Time.timeScale while a battle is running).
 //   * T changes the text speed beyond the four steps of the game's settings screen.
 //   * F1 shows the list of keys in one of the game's own message boxes.
+//   * The game's settings screen gets a third tab where those keys can be changed
+//     (Nonand2Ui.cs), and enemy levels / recommended values are shown on a few screens.
 //
 // Drop the built DLL into BepInEx\plugins. No other file is needed.
 //
 // Everything runs from one Harmony postfix on SceneController.Update (the method in which
 // the game itself reads the A / Space keys) and only calls methods the game calls itself.
 //
-// The game's types are reached by reflection: the C# 5 compiler that ships with Windows
-// (see build.ps1) cannot read the generated interop assemblies, and reflection also lets
-// the plugin switch a feature off cleanly when a game update removes something.
+// The game's types are reached by reflection in this file, which lets the plugin switch a
+// feature off cleanly when a game update removes something. (The screen additions in
+// Nonand2Ui.cs use the generated interop types directly.)
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -32,12 +34,13 @@ using Il2CppInterop.Runtime.InteropTypes;
 
 namespace Nonand2DialogKeys
 {
-    [BepInPlugin("nonand2.dialogkeys", "Nonand2 Dialog Keys", "1.1.0")]
+    [BepInPlugin("nonand2.dialogkeys", "Nonand2 Dialog Keys", "1.2.0")]
     public class Plugin : BasePlugin
     {
         static ManualLogSource _log;
         static ConfigEntry<float> _cfgBattleSpeed;
         static ConfigEntry<int> _cfgTextSpeed;
+        static ConfigEntry<string> _cfgAutoKey, _cfgSpeedKey, _cfgTextKey, _cfgListKey;
 
         static bool _numberKeys;
         static bool _keepAuto;
@@ -76,24 +79,24 @@ namespace Nonand2DialogKeys
                 "Number keys 1-9 (top row and numpad) select the dialogue choice with that number.");
             ConfigEntry<bool> cfgKeepAuto = Config.Bind("General", "KeepAutoAcrossConversations", true,
                 "Auto advance (A key) stays on for the following conversations until you turn it off with A, Space or a click.");
-            ConfigEntry<string> cfgListKey = Config.Bind("General", "KeyListKey", "F1",
+            _cfgListKey = Config.Bind("General", "KeyListKey", "F1",
                 "Key that shows the list of keys. A Unity KeyCode name (F1, Tab, K, ...). None = off.");
             ConfigEntry<bool> cfgMessages = Config.Bind("General", "ShowMessages", true,
                 "Show a short on-screen message when the battle speed or the text speed changes.");
 
-            ConfigEntry<string> cfgAutoKey = Config.Bind("Battle", "AutoBattleKey", "B",
+            _cfgAutoKey = Config.Bind("Battle", "AutoBattleKey", "B",
                 "Key that switches the game's auto battle on and off. None = off.");
             ConfigEntry<bool> cfgIgnoreUnlock = Config.Bind("Battle", "AutoBattleIgnoreUnlock", false,
                 "false: the key does what the game's auto battle button does, so it works once the game has unlocked that button. " +
                 "true: the key switches auto battle on even before the game unlocks it.");
-            ConfigEntry<string> cfgSpeedKey = Config.Bind("Battle", "SpeedKey", "N",
+            _cfgSpeedKey = Config.Bind("Battle", "SpeedKey", "N",
                 "Key that steps through the battle speeds. None = off.");
             ConfigEntry<string> cfgSpeedSteps = Config.Bind("Battle", "SpeedSteps", "1,1.5,2,3",
                 "Battle speeds the key steps through (1 = normal, allowed 0.25 to 8).");
             _cfgBattleSpeed = Config.Bind("Battle", "Speed", 1f,
                 "Current battle speed. Changed by the key and remembered here.");
 
-            ConfigEntry<string> cfgTextKey = Config.Bind("Text", "SpeedKey", "T",
+            _cfgTextKey = Config.Bind("Text", "SpeedKey", "T",
                 "Key that steps through the text speeds. None = off.");
             ConfigEntry<string> cfgTextSteps = Config.Bind("Text", "SpeedSteps", "0,160,240,480",
                 "Text speeds the key steps through, in characters per second. 0 = the speed chosen in the game's settings (its fastest is 120).");
@@ -108,31 +111,30 @@ namespace Nonand2DialogKeys
             _messages = cfgMessages.Value && Game.MessagesUsable;
             _ignoreUnlock = cfgIgnoreUnlock.Value;
 
-            if (Game.AutoBattleUsable) _keyAutoBattle = ReadKey(cfgAutoKey, out _nameAutoBattle);
-            if (Game.BattleSpeedUsable) _keyBattleSpeed = ReadKey(cfgSpeedKey, out _nameBattleSpeed);
-            if (Game.TextSpeedUsable) _keyTextSpeed = ReadKey(cfgTextKey, out _nameTextSpeed);
-            if (Game.KeyListUsable) _keyList = ReadKey(cfgListKey, out _nameList);
-
             _battleSteps = ParseSpeeds(cfgSpeedSteps.Value);
             _battleSpeed = Clamp(_cfgBattleSpeed.Value, 0.25f, 8f);
-            _battleSpeedOn = Game.BattleSpeedUsable && (_keyBattleSpeed != null || !Near(_battleSpeed, 1f));
-            if (!_battleSpeedOn) _battleSpeed = 1f;
-
             _textSteps = ParseTextSpeeds(cfgTextSteps.Value);
             _textSpeed = _cfgTextSpeed.Value < 0 ? 0 : _cfgTextSpeed.Value;
-            _textSpeedOn = Game.TextSpeedUsable && (_keyTextSpeed != null || _textSpeed > 0);
+            ApplyKeyConfig();
+            if (!_battleSpeedOn) _battleSpeed = 1f;
             if (!_textSpeedOn) _textSpeed = 0;
 
-            bool anything = _numberKeys || _keepAuto || _keyAutoBattle != null || _battleSpeedOn || _textSpeedOn || _keyList != null;
-            if (!Game.HookUsable || !anything)
+            Harmony harmony = new Harmony("nonand2.dialogkeys");
+            // The screen additions (key settings tab, level information) stand on their own:
+            // a problem there never stops the keys, and the other way round.
+            try { Ui.Install(this, harmony, Config, _log); }
+            catch (Exception e) { _log.LogWarning("Screen additions are off: " + e); }
+
+            if (!Game.HookUsable)
             {
-                _log.LogError("Nothing to do (game updated, or every feature is off in the config). The plugin is inactive.");
+                _log.LogError("The key part does not fit this game version (game updated?). The keys are inactive.");
                 return;
             }
             try
             {
+                MethodInfo pre = typeof(Plugin).GetMethod("PreSceneUpdate", BindingFlags.Static | BindingFlags.Public);
                 MethodInfo post = typeof(Plugin).GetMethod("PostSceneUpdate", BindingFlags.Static | BindingFlags.Public);
-                new Harmony("nonand2.dialogkeys").Patch(Game.SceneUpdate, null, new HarmonyMethod(post));
+                harmony.Patch(Game.SceneUpdate, new HarmonyMethod(pre), new HarmonyMethod(post));
                 _log.LogInfo("Ready. Number keys pick a choice: " + OnOff(_numberKeys) +
                              ". Keep auto advance (A key) across conversations: " + OnOff(_keepAuto) +
                              ". Auto battle key: " + KeyText(_keyAutoBattle, _nameAutoBattle) +
@@ -145,6 +147,47 @@ namespace Nonand2DialogKeys
                 _log.LogError("Could not hook SceneController.Update. The plugin is inactive. " + e);
             }
         }
+
+        // Reads the four key settings. Runs at start and again whenever the settings screen
+        // changes a key. Speed features that are already running are never switched off here.
+        internal static void ApplyKeyConfig()
+        {
+            _keyAutoBattle = Game.AutoBattleUsable ? ReadKey(_cfgAutoKey, out _nameAutoBattle) : null;
+            _keyBattleSpeed = Game.BattleSpeedUsable ? ReadKey(_cfgSpeedKey, out _nameBattleSpeed) : null;
+            _keyTextSpeed = Game.TextSpeedUsable ? ReadKey(_cfgTextKey, out _nameTextSpeed) : null;
+            _keyList = Game.KeyListUsable ? ReadKey(_cfgListKey, out _nameList) : null;
+            _battleSpeedOn = Game.BattleSpeedUsable && (_battleSpeedOn || _keyBattleSpeed != null || !Near(_battleSpeed, 1f));
+            _textSpeedOn = Game.TextSpeedUsable && (_textSpeedOn || _keyTextSpeed != null || _textSpeed > 0);
+        }
+
+        // For the settings screen: the changeable keys, in display order.
+        //   id 0 auto battle, 1 battle speed, 2 text speed, 3 key list
+        internal static ConfigEntry<string> KeyEntry(int id)
+        {
+            switch (id)
+            {
+                case 0: return _cfgAutoKey;
+                case 1: return _cfgSpeedKey;
+                case 2: return _cfgTextKey;
+                case 3: return _cfgListKey;
+                default: return null;
+            }
+        }
+
+        // false when this game version lacks what the key needs (then the row is shown as unavailable)
+        internal static bool KeyUsable(int id)
+        {
+            switch (id)
+            {
+                case 0: return Game.AutoBattleUsable;
+                case 1: return Game.BattleSpeedUsable;
+                case 2: return Game.TextSpeedUsable;
+                case 3: return Game.KeyListUsable;
+                default: return false;
+            }
+        }
+
+        internal static bool NumberKeysOn { get { return _numberKeys; } }
 
         static string OnOff(bool on) { return on ? "on" : "off"; }
         static string KeyText(object[] key, string name) { return key == null ? "off" : name; }
@@ -186,8 +229,17 @@ namespace Nonand2DialogKeys
             return list.ToArray();
         }
 
+        // While the settings screen waits for a key, the game must not act on that key press
+        // (Esc would close the screen, H would skip text ...). Everything else runs as usual.
+        public static bool PreSceneUpdate()
+        {
+            try { return !Ui.BlockGameKeys(); }
+            catch (Exception) { return true; }
+        }
+
         public static void PostSceneUpdate(object __instance)
         {
+            Ui.Poll();
             if (_tickErrors >= 5) return;      // something does not fit this game version: stay out of the way
             try
             {
@@ -210,6 +262,7 @@ namespace Nonand2DialogKeys
             if (_textSpeedOn && dm != null) ApplyTextSpeed(dm);
 
             if (!Game.AnyKeyDown()) return;
+            if (Ui.BlockGameKeys()) return;                            // the settings screen is reading a key
 
             int digit = _numberKeys && dm != null ? Game.PressedDigit() : 0;
             bool auto = _keyAutoBattle != null && Game.KeyDown(_keyAutoBattle);
@@ -453,11 +506,12 @@ namespace Nonand2DialogKeys
             l.Add("P\uFF1A\u30AF\u30A4\u30C3\u30AF\u30BB\u30FC\u30D6\u3000Esc\uFF1A\u30E1\u30CB\u30E5\u30FC\uFF0F\u9589\u3058\u308B");
             l.Add(_nameList + "\uFF1A\u3053\u306E\u30AD\u30FC\u4E00\u89A7" + star);
             l.Add("\u2605\uFF1DMOD \u3067\u8FFD\u52A0\u3057\u305F\u30AD\u30FC");
+            if (Ui.KeyTabOn) l.Add("\u2605\u306E\u30AD\u30FC\u306F\u8A2D\u5B9A\u753B\u9762\u306E\u300C" + Ui.KeyTabName + "\u300D\u3067\u5909\u66F4\u3067\u304D\u307E\u3059");
             Game.Popup(string.Join("\n", l.ToArray()), "\u30AD\u30FC\u4E00\u89A7");
         }
 
         // A short message in the game's own "tips" style. Never important enough to fail on.
-        static void Say(string text)
+        internal static void Say(string text)
         {
             if (!_messages) return;
             try { Game.Tips(text); }
