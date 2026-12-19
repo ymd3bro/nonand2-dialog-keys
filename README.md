@@ -6,6 +6,13 @@
 - ゲームの設定画面に **「キー設定」タブ** を足し、そのキーをゲームの中で変えられるようにします（1.2.0）。
 - **敵のレベル・目安レベル・派遣の推奨能力値** を画面に表示します（1.2.0）。
 
+非公式の MOD です。ゲームの開発元・販売元とは関係ありません。
+Unofficial BepInEx plugin for the single-player Steam game with app ID 3942480. Documentation is in Japanese.
+
+## ダウンロード
+
+ビルド済みファイルは [Releases](../../releases/latest) の `Nonand2DialogKeys-*.zip` です。
+
 ## キー早見表
 
 ![キー早見表](docs/keys.png)
@@ -125,13 +132,19 @@
 
 ## 入れ方
 
-`Nonand2DialogKeys.dll` を次のフォルダに置くだけです。
+必要なもの：ゲーム本体（Steam 版）と、[BepInEx 6（IL2CPP / Windows x64 版）](https://builds.bepinex.dev/projects/bepinex_be)。
+開発時の環境は BepInEx 6.0.0-be.793、Unity 2022.3.62f2 です。
+
+1. BepInEx 6 (IL2CPP) をゲームフォルダに入れ、一度ゲームを起動して終了する。
+2. `Nonand2DialogKeys.dll` を次のフォルダに置く。
 
 ```
 <ゲームフォルダ>\BepInEx\plugins\Nonand2DialogKeys.dll
 ```
 
-BepInEx 6 (IL2CPP 版) が必要です。外すときは、この DLL を削除します。
+3. ゲームを起動する。
+
+外すときは、この DLL を削除します。
 以前の版が入っている場合は、同じ名前で上書きしてください（設定ファイルはそのまま使えます）。
 
 ## 設定ファイル（任意）
@@ -191,6 +204,10 @@ BepInEx 6 (IL2CPP 版) が必要です。外すときは、この DLL を削除�
 - キー一覧の枠はゲームの汎用メッセージ枠を借りているため、文字がはみ出す可能性があります。
 - メニューなどを選択肢の上に開いている間でも、選択肢が表示されていれば数字キーが効く可能性があります。
 - 表の「ゲーム本体のキー」は、ゲームのプログラムを調べて分かった範囲です。漏れがあるかもしれません。
+- シングルプレイ用です。使用は自己責任で、セーブデータのバックアップをおすすめします。
+- ゲームのアップデートで動かなくなることがあります。
+- このリポジトリには、ゲームのファイル・画像、BepInEx 本体は含まれていません。
+- 不具合があれば `BepInEx\LogOutput.log` の該当行を添えて [Issues](../../issues) で教えてください。
 
 ## しくみ
 
@@ -222,3 +239,16 @@ BepInEx 6 (IL2CPP 版) が必要です。外すときは、この DLL を削除�
 - **1.2.0** … 設定画面に「キー設定」タブを追加。敵のレベル・目安 Lv・派遣の推奨能力値の表示を追加。
 - **1.1.0** … オート戦闘キー、戦闘速度、テキスト速度、キー一覧を追加。
 - **1.0.0** … 数字キーでの選択、オート送りの引き継ぎ。
+
+1.2.0 までは [nonand2-mods](https://github.com/ymd3bro/nonand2-mods) リポジトリの `dialog-keys` フォルダで公開していました。
+
+## 関連
+
+同じゲーム用の MOD です。それぞれ独立していて、片方だけでも使えます。
+
+- [nonand2-trainer](https://github.com/ymd3bro/nonand2-trainer) … シングルプレイ用のトレーナー
+- [nonand2-jp-patch](https://github.com/ymd3bro/nonand2-jp-patch) … 非公式の日本語化パッチ
+
+## ライセンス
+
+[MIT License](LICENSE)
