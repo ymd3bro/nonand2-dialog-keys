@@ -1,5 +1,9 @@
 # Nonand2 Dialog Keys
 
+**[ダウンロード](../../releases/latest)** ｜ [キー早見表](#キー早見表) ｜ [入れ方](#入れ方) ｜ [ゲームの Steam ページ](https://store.steampowered.com/app/3942480/)
+
+**English:** Unofficial BepInEx plugin (number keys for dialogue choices, auto battle / battle speed / text speed keys, enemy levels) for the single-player Steam game *The NOexistenceN of Morphean Paradox : The Forest of Silver Shallots* (不/存在的逐梦者：银葱之森, app ID 3942480). Documentation is in Japanese.
+
 『存在/しない逐夢者：銀葱の森』用の BepInEx プラグインです。
 
 - 会話と戦闘をキーボードで楽に進めるためのキーを足します。
@@ -8,7 +12,6 @@
 - マップの依頼ウィンドウで、難易度（「普通」など）の右に **推奨Lv** を表示します（1.3.0）。
 
 非公式の MOD です。ゲームの開発元・販売元とは関係ありません。
-Unofficial BepInEx plugin for the single-player Steam game with app ID 3942480. Documentation is in Japanese.
 
 ## ダウンロード
 
