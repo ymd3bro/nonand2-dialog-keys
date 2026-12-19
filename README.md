@@ -240,7 +240,9 @@ Unofficial BepInEx plugin for the single-player Steam game with app ID 3942480. 
 - **1.1.0** … オート戦闘キー、戦闘速度、テキスト速度、キー一覧を追加。
 - **1.0.0** … 数字キーでの選択、オート送りの引き継ぎ。
 
-1.2.0 までは [nonand2-mods](https://github.com/ymd3bro/nonand2-mods) リポジトリの `dialog-keys` フォルダで公開していました。
+1.2.0 までは nonand2-mods リポジトリ（~~[https://github.com/ymd3bro/nonand2-mods](https://github.com/ymd3bro/nonand2-mods)~~）の `dialog-keys` フォルダで公開していました。
+
+> 取り消し線を引いた URL は、リポジトリが削除されたため現在は使えません。開いても「404 Not Found」になり、当時のファイルやリリースも見られなくなっています。この MOD は、いまご覧のリポジトリで公開を続けています。
 
 ## 関連
 
