@@ -683,6 +683,9 @@ namespace Nonand2DialogKeys
         static int _captureFrame, _pollFrame = -1, _blockFrame = -1;
         static float _captureTime;
         static string _captureNote;        // why the last key was refused, shown in the waiting row
+        static Row _help;                  // the first row: how to use the list
+        static int _helpSize = 22, _helpFitUntil = -1, _helpFitFrame = -1;
+        static string _helpFitLog;
 
         // label, changeable key index (or -1), fixed key text, added by this plugin
         static readonly object[][] RowDefs =
@@ -703,6 +706,8 @@ namespace Nonand2DialogKeys
 
         const string NumberKeys = "1\u301C9";
         const string HelpText = "\u2605\u306E\u884C\u3092\u30AF\u30EA\u30C3\u30AF \u2192 \u65B0\u3057\u3044\u30AD\u30FC\u3092\u62BC\u3059\u3068\u5909\u66F4\u3067\u304D\u307E\u3059\u3002\u3000Esc\uFF1A\u3084\u3081\u308B\u3000Delete\uFF1A\u30AD\u30FC\u306A\u3057\u3000\uFF08\u2605\uFF1DMOD \u306E\u30AD\u30FC\u3001\u56FA\u5B9A\uFF1D\u30B2\u30FC\u30E0\u672C\u4F53\u306E\u30AD\u30FC\uFF09";
+        // the same without the legend in brackets, for when the row is too narrow for the long one
+        const string HelpTextShort = "\u2605\u306E\u884C\u3092\u30AF\u30EA\u30C3\u30AF \u2192 \u65B0\u3057\u3044\u30AD\u30FC\u3092\u62BC\u3059\u3068\u5909\u66F4\u3067\u304D\u307E\u3059\u3002\u3000Esc\uFF1A\u3084\u3081\u308B\u3000Delete\uFF1A\u30AD\u30FC\u306A\u3057";
         const string WaitText = "\u65B0\u3057\u3044\u30AD\u30FC\u3092\u62BC\u3057\u3066\u304F\u3060\u3055\u3044\u2026\u3000Esc\uFF1A\u3084\u3081\u308B\u3000Delete\uFF1A\u30AD\u30FC\u306A\u3057";
 
         static string TabLabel()
@@ -806,6 +811,72 @@ namespace Nonand2DialogKeys
             }
             RefreshRows();
             if (view._selectType == SettingType.Touch) HideApply(view);
+            // the row has its real width only after the game has laid the list out, so try for a while
+            _helpFitUntil = Time.frameCount + 60;
+            FitHelp();
+        }
+
+        // Keeps the first row's text inside the row: smaller letters first, then the shorter wording.
+        // (The row's width depends on the screen and the font, and text that is too long is cut off at the edge.)
+        static void FitHelp()
+        {
+            Row help = _help;
+            if (help == null || help.Go == null || help.Name == null) { _helpFitUntil = -1; return; }
+            int frame = Time.frameCount;
+            if (frame == _helpFitFrame) return;
+            _helpFitFrame = frame;
+            if (Off("Key settings tab") || !help.Go.activeInHierarchy) return;
+            try
+            {
+                Text text = help.Name;
+                RectTransform row = help.Go.GetComponent<RectTransform>();
+                RectTransform rt = text.rectTransform;
+                if (row == null || rt == null) return;
+                float rowScale = row.lossyScale.x, textScale = rt.lossyScale.x;
+                if (row.rect.width <= 1f || rowScale <= 0f || textScale <= 0f) return;      // not laid out yet
+                // room from the left edge of the text to the right edge of the row, in the text's own units
+                Vector3 left = row.InverseTransformPoint(rt.TransformPoint(new Vector3(rt.rect.xMin, 0f, 0f)));
+                float room = (row.rect.xMax - left.x) * rowScale / textScale - 28f;
+                if (room < 120f) return;
+
+                string wording = HelpText;
+                int size = FitSize(text, wording, _helpSize, 18, room);
+                if (size < 0)
+                {
+                    wording = HelpTextShort;
+                    size = FitSize(text, wording, _helpSize, 12, room);
+                    if (size < 0) size = 12;
+                }
+                if (text.text != wording) text.text = wording;
+                if (text.fontSize != size) text.fontSize = size;
+                help.Label = wording;
+
+                string note = "room " + room.ToString("0") + ", " + (wording == HelpText ? "full" : "short") + " wording, font size " + size
+                    + " (largest " + _helpSize + "), text width " + text.preferredWidth.ToString("0");
+                if (note != _helpFitLog)
+                {
+                    _helpFitLog = note;
+                    _log.LogInfo("Key settings tab: guide row fitted: " + note + ".");
+                }
+            }
+            catch (Exception e) { Failed("Key settings tab", e); _helpFitUntil = -1; }
+        }
+
+        // The largest font size from 'largest' down to 'smallest' at which 'wording' is no wider than 'room'; -1 = none.
+        static int FitSize(Text text, string wording, int largest, int smallest, float room)
+        {
+            string oldText = text.text;
+            int oldSize = text.fontSize;
+            int found = -1;
+            text.text = wording;
+            for (int size = largest; size >= smallest; size--)
+            {
+                text.fontSize = size;
+                if (text.preferredWidth <= room) { found = size; break; }
+            }
+            text.text = oldText;
+            text.fontSize = oldSize;
+            return found;
         }
 
         static void Relabel(Button tab)
@@ -850,7 +921,9 @@ namespace Nonand2DialogKeys
                 help.Name.text = HelpText;
                 help.Name.horizontalOverflow = HorizontalWrapMode.Overflow;
                 if (help.Name.fontSize > 22) help.Name.fontSize = 22;
+                _helpSize = help.Name.fontSize;
             }
+            _help = help;
 
             for (int i = 0; i < RowDefs.Length; i++)
             {
@@ -1018,6 +1091,11 @@ namespace Nonand2DialogKeys
         internal static void Poll()
         {
             if (_tagFrame >= 0) TagTick();
+            if (_helpFitUntil >= 0)
+            {
+                if (Time.frameCount > _helpFitUntil) _helpFitUntil = -1;
+                else FitHelp();
+            }
             if (_capture == null) return;
             try
             {
