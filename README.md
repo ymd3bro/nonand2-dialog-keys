@@ -178,6 +178,20 @@ BepInEx のほかのビルドは[公式の一覧](https://builds.bepinex.dev/pro
 外すときは、この DLL を削除します。
 以前の版が入っている場合は、同じ名前で上書きしてください（設定ファイルはそのまま使えます）。
 
+### 起動時に出る黒い画面（BepInEx のコンソール）を消す
+
+BepInEx を入れると、ゲームの起動時に、ログを表示する黒い画面（コンソール）が一緒に開きます。出したくないときは、
+`<ゲームフォルダ>\BepInEx\config\BepInEx.cfg` をメモ帳で開き、`[Logging.Console]` の `Enabled` を `false` にします。
+
+```ini
+[Logging.Console]
+Enabled = false
+```
+
+- コンソールを消しても、ログは `<ゲームフォルダ>\BepInEx\LogOutput.log` に残ります。
+- `BepInEx.cfg` は、BepInEx を入れてゲームを一度起動すると作られます。BepInEx を入れ直すと、この設定は元（表示する）に戻ります。
+- コンソールに赤い字で出る `A scripted object ... has a different serialization layout when loading` は、ゲーム自身が毎回出しているもので、MOD とは関係ありません。
+
 ## 設定ファイル（任意）
 
 一度ゲームを起動すると `<ゲームフォルダ>\BepInEx\config\nonand2.dialogkeys.cfg` ができます。
