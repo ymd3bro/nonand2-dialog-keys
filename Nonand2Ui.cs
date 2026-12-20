@@ -35,10 +35,10 @@ namespace Nonand2DialogKeys
         public void Update() { Ui.Poll(); }
     }
 
-    internal static class Ui
+    internal static partial class Ui
     {
         static ManualLogSource _log;
-        static ConfigEntry<bool> _cfgKeyTab, _cfgHudLv, _cfgAllyLv, _cfgFormation, _cfgEvent, _cfgExplore, _cfgDispatch;
+        static ConfigEntry<bool> _cfgKeyTab, _cfgHudLv, _cfgAllyLv, _cfgFormation, _cfgEvent, _cfgExplore, _cfgDispatch, _cfgResultNames;
         static ConfigEntry<string> _cfgKeyTabLabel;
         static readonly Dictionary<string, int> _errors = new Dictionary<string, int>();
         static Font _font;
@@ -73,6 +73,8 @@ namespace Nonand2DialogKeys
                 "Shows the enemy levels and a guide level on the exploration screen.");
             _cfgDispatch = cfg.Bind("Level", "DispatchNumbers", true,
                 "Shows the numbers (current / recommended) next to the recommended attributes of a dispatch request.");
+            _cfgResultNames = cfg.Bind("Layout", "ResultNames", true,
+                "On the result screen of a request, keeps a long character name from running into the picture on its left and the 'LV' text on its right.");
 
             try { plugin.AddComponent<N2Driver>(); }
             catch (Exception e) { _log.LogWarning("No per-frame helper (" + e.GetType().Name + "): keys are still read while a game scene runs."); }
@@ -1087,9 +1089,120 @@ namespace Nonand2DialogKeys
             RefreshRows();
         }
 
+        // ================================================================== result screen of a request
+
+        // A character's name and "LV n" share one row there. The game gives the name's box its real
+        // width only after the row was arranged for a three-letter name, and the box grows around its
+        // middle: a longer name runs over the picture on its left and over "LV n" on its right.
+        // This gives the box its width first and has the game arrange the row again, so the name
+        // starts at the row's left edge and "LV n" follows it. A name too long for the room above
+        // the bar gets smaller letters. No game method is hooked: the screen is looked for from Poll.
+        const int ResultNameSmallest = 14;
+        static int _resultFrame = -1, _resultLogged;
+        static bool _resultSeen;
+        static readonly Dictionary<int, int> _resultTries = new Dictionary<int, int>();
+        static readonly Dictionary<int, int> _resultSize = new Dictionary<int, int>();
+
+        static void ResultTick()
+        {
+            const string feature = "Result screen names";
+            if (_cfgResultNames == null || !_cfgResultNames.Value) return;
+            int frame = Time.frameCount;
+            if (frame == _resultFrame) return;
+            _resultFrame = frame;
+            if (!_resultSeen && frame % 3 != 0) return;        // looking for the screen: every third frame is enough
+            if (Off(feature)) return;
+            try
+            {
+                var items = UObject.FindObjectsOfType<DispatchResultCharacterItem>();
+                if (items == null || items.Length == 0)
+                {
+                    if (_resultSeen)
+                    {
+                        _resultSeen = false;
+                        _resultTries.Clear();
+                        _resultSize.Clear();
+                    }
+                    return;
+                }
+                _resultSeen = true;
+                foreach (DispatchResultCharacterItem item in items)
+                    if (item != null) FitResultName(item);
+            }
+            catch (Exception e) { Failed(feature, e); }
+        }
+
+        static void FitResultName(DispatchResultCharacterItem item)
+        {
+            Text name = item.nameText, lv = item.lvText;
+            if (name == null || lv == null || !name.gameObject.activeInHierarchy || string.IsNullOrEmpty(name.text)) return;
+            RectTransform nrt = name.rectTransform, lrt = lv.rectTransform;
+            Transform parent = nrt.parent;
+            if (parent == null || lrt.parent == null || lrt.parent.GetInstanceID() != parent.GetInstanceID()) return;
+            RectTransform row = parent.TryCast<RectTransform>();
+            HorizontalLayoutGroup group = parent.GetComponent<HorizontalLayoutGroup>();
+            if (row == null || group == null) return;              // not the row this was written for
+            int id = item.GetInstanceID();
+            int largest;
+            if (!_resultSize.TryGetValue(id, out largest))
+            {
+                largest = name.fontSize;
+                _resultSize[id] = largest;
+            }
+
+            float gap = group.spacing;
+            float lvWidth = lv.gameObject.activeSelf ? lv.preferredWidth : 0f;
+            // room for the name: from the row's left edge to the right end of the bar below it
+            float nameRoom = 0f;
+            Slider bar = item.expSlider;
+            RectTransform brt = bar == null ? null : bar.GetComponent<RectTransform>();
+            if (brt != null)
+            {
+                Vector3 right = row.InverseTransformPoint(brt.TransformPoint(new Vector3(brt.rect.xMax, 0f, 0f)));
+                nameRoom = right.x - row.rect.xMin - gap - lvWidth;
+            }
+
+            float width = name.preferredWidth;
+            bool fits = nameRoom < 60f || width <= nameRoom + 0.5f || name.fontSize <= ResultNameSmallest;
+            float nameLeft = nrt.localPosition.x + nrt.rect.xMin - row.rect.xMin;
+            float lvLeft = lrt.localPosition.x + lrt.rect.xMin - row.rect.xMin;
+            if (fits && Mathf.Abs(nrt.rect.width - width) < 1f && nameLeft >= -1f && lvLeft >= nameLeft + width + gap - 1f) return;
+
+            int tries;
+            _resultTries.TryGetValue(id, out tries);
+            if (tries >= 5) return;                                 // the game arranges it differently: leave it alone
+            _resultTries[id] = tries + 1;
+
+            float oldWidth = nrt.rect.width;
+            if (!fits)
+            {
+                int size = FitSize(name, name.text, largest, ResultNameSmallest, nameRoom);
+                if (size < 0) size = ResultNameSmallest;
+                if (name.fontSize != size) name.fontSize = size;
+                width = name.preferredWidth;
+            }
+            nrt.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(row);
+
+            if (_resultLogged < 8)
+            {
+                _resultLogged++;
+                float newLeft = nrt.localPosition.x + nrt.rect.xMin - row.rect.xMin;
+                float newLv = lrt.localPosition.x + lrt.rect.xMin - row.rect.xMin;
+                _log.LogInfo("Result screen: name row arranged again (" + name.text.Length + " letters): name box " + oldWidth.ToString("0") + " -> " + nrt.rect.width.ToString("0")
+                    + ", name from " + nameLeft.ToString("0") + " -> " + newLeft.ToString("0") + ", LV from " + lvLeft.ToString("0") + " -> " + newLv.ToString("0")
+                    + ", font size " + name.fontSize + " (largest " + largest + "), room for the name " + nameRoom.ToString("0") + ".");
+            }
+        }
+
+        // Only in a test build (a second file gives it a body); otherwise the call below is compiled away.
+        static partial void TestTick();
+
         // Once per frame (from the helper component and from the game's own key method).
         internal static void Poll()
         {
+            ResultTick();
+            TestTick();
             if (_tagFrame >= 0) TagTick();
             if (_helpFitUntil >= 0)
             {
