@@ -788,6 +788,54 @@ namespace Nonand2DialogKeys
             }
         }
 
+        // The line under the screen's title shows the setting the mouse was last over. The key tab has
+        // none of the game's settings, so the line would keep a name from another tab ("frame rate limit");
+        // while the key tab is open it shows the tab's name instead, and gets its old text back afterwards.
+        static bool _tipOurs;
+        static string _tipSaved, _tipShown;
+        static int _tipFrame = -1;
+
+        static void TipTick()
+        {
+            if (!_tipOurs && _rows.Count == 0) return;      // the tab has not been built yet
+            int frame = Time.frameCount;
+            if (frame == _tipFrame) return;
+            _tipFrame = frame;
+            try
+            {
+                SettingView view = _view;
+                if (view == null) { _tipOurs = false; return; }
+                Text tip = view.tooltipText;
+                if (tip == null) { _tipOurs = false; return; }
+                bool onTab = view.gameObject.activeInHierarchy && view._selectType == SettingType.Touch && !Off("Key settings tab");
+                if (onTab)
+                {
+                    string label = TabLabel();
+                    if (label.Length == 0) label = "\u30AD\u30FC\u8A2D\u5B9A";
+                    string now = tip.text;
+                    if (!_tipOurs)
+                    {
+                        _tipOurs = true;
+                        _tipSaved = now;
+                        _log.LogInfo("Key settings tab: the line under the title shows '" + label + "' while the tab is open (it had " + (now == null ? 0 : now.Length)
+                            + " letters; shown: " + (tip.gameObject.activeInHierarchy && tip.enabled ? "yes" : "no") + ", alpha " + tip.color.a.ToString("0.##") + ", game's flag: " + (view._tooltipVisible ? "on" : "off") + ").");
+                    }
+                    if (now != label) tip.text = label;
+                    _tipShown = label;
+                }
+                else if (_tipOurs)
+                {
+                    _tipOurs = false;
+                    if (tip.text == _tipShown && _tipSaved != null) tip.text = _tipSaved;      // unless the game has written its own since
+                }
+            }
+            catch (Exception e)
+            {
+                _tipOurs = false;
+                Failed("Key settings tab", e);
+            }
+        }
+
         static void HideApply(SettingView view)
         {
             // The game shows its "apply" button on this tab but never gave it a function;
@@ -1206,6 +1254,7 @@ namespace Nonand2DialogKeys
             ResultTick();
             SheetTick();
             TestTick();
+            TipTick();
             if (_tagFrame >= 0) TagTick();
             if (_helpFitUntil >= 0)
             {

@@ -34,7 +34,7 @@ using Il2CppInterop.Runtime.InteropTypes;
 
 namespace Nonand2DialogKeys
 {
-    [BepInPlugin("nonand2.dialogkeys", "Nonand2 Dialog Keys", "1.4.0")]
+    [BepInPlugin("nonand2.dialogkeys", "Nonand2 Dialog Keys", "1.4.1")]
     public class Plugin : BasePlugin
     {
         static ManualLogSource _log;
