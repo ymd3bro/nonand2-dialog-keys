@@ -73,6 +73,8 @@ namespace Nonand2DialogKeys
                 "Shows the enemy levels and a guide level on the exploration screen.");
             _cfgDispatch = cfg.Bind("Level", "DispatchNumbers", true,
                 "Shows the numbers (current / recommended) next to the recommended attributes of a dispatch request.");
+            _cfgKeySheet = cfg.Bind("General", "KeySheet", true,
+                "The key list key (F1) shows the key sheet: a picture of the keyboard with every key marked. false = the plain list in one of the game's message boxes.");
             _cfgResultNames = cfg.Bind("Layout", "ResultNames", true,
                 "On the result screen of a request, keeps a long character name from running into the picture on its left and the 'LV' text on its right.");
 
@@ -717,10 +719,10 @@ namespace Nonand2DialogKeys
             return _cfgKeyTabLabel == null ? "" : (_cfgKeyTabLabel.Value ?? "").Trim();
         }
 
-        // true while the game should not see key presses (a key is being read for a setting)
+        // true while the game should not see key presses (a key is being read for a setting, or the key sheet is open)
         internal static bool BlockGameKeys()
         {
-            if (_capture != null) return true;
+            if (_capture != null || SheetShown) return true;
             return _blockFrame >= 0 && Time.frameCount <= _blockFrame;
         }
 
@@ -1202,6 +1204,7 @@ namespace Nonand2DialogKeys
         internal static void Poll()
         {
             ResultTick();
+            SheetTick();
             TestTick();
             if (_tagFrame >= 0) TagTick();
             if (_helpFitUntil >= 0)

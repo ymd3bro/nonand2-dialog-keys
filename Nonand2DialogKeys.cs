@@ -8,7 +8,7 @@
 //   * B toggles the game's own auto battle (the game only has a button for it).
 //   * N changes the battle speed (Time.timeScale while a battle is running).
 //   * T changes the text speed beyond the four steps of the game's settings screen.
-//   * F1 shows the list of keys in one of the game's own message boxes.
+//   * F1 shows the key sheet (Nonand2Sheet.cs); without it, the list of keys in one of the game's own message boxes.
 //   * The game's settings screen gets a third tab where those keys can be changed
 //     (Nonand2Ui.cs), and enemy levels / recommended values are shown on a few screens.
 //
@@ -34,7 +34,7 @@ using Il2CppInterop.Runtime.InteropTypes;
 
 namespace Nonand2DialogKeys
 {
-    [BepInPlugin("nonand2.dialogkeys", "Nonand2 Dialog Keys", "1.3.2")]
+    [BepInPlugin("nonand2.dialogkeys", "Nonand2 Dialog Keys", "1.4.0")]
     public class Plugin : BasePlugin
     {
         static ManualLogSource _log;
@@ -182,12 +182,13 @@ namespace Nonand2DialogKeys
                 case 0: return Game.AutoBattleUsable;
                 case 1: return Game.BattleSpeedUsable;
                 case 2: return Game.TextSpeedUsable;
-                case 3: return Game.KeyListUsable;
+                case 3: return Game.KeyListUsable || Ui.KeySheetOn;
                 default: return false;
             }
         }
 
         internal static bool NumberKeysOn { get { return _numberKeys; } }
+        internal static string BattleSpeedNote { get { return "x" + Num(_battleSpeed); } }
 
         static string OnOff(bool on) { return on ? "on" : "off"; }
         static string KeyText(object[] key, string name) { return key == null ? "off" : name; }
@@ -490,6 +491,7 @@ namespace Nonand2DialogKeys
 
         static void ShowKeyList()
         {
+            if (Ui.KeySheetOn) return;                             // the key sheet reads the key itself, on every screen
             if (Game.AnyActive(Game.TipsDialogType)) return;       // already open
             const string star = " \u2605";
             List<string> l = new List<string>();
